@@ -1,0 +1,132 @@
+title: LSASS Memory Dump via Process Access
+id: a7b3e5c1-2f4d-4a8b-9c1e-3d5f7a2b4c6d
+status: stable
+description: |
+  Detects attempts to dump LSASS memory for credential harvesting.
+  Covers Mimikatz, ProcDump, Task Manager, and direct OpenProcess calls.
+  Mapped to MITRE ATT&CK T1003.001 - OS Credential Dumping: LSASS Memory.
+references:
+  - https://attack.mitre.org/techniques/T1003/001/
+  - https://docs.microsoft.com/en-us/windows-server/identity/ad-ds/manage/component-updates/command-line-process-auditing
+author: Bui Thanh Toan
+date: 2024-01-15
+modified: 2025-01-10
+tags:
+  - attack.credential_access
+  - attack.t1003.001
+  - attack.t1003
+logsource:
+  category: process_access
+  product: windows
+detection:
+  selection_target:
+    TargetImage|endswith: '\lsass.exe'
+  selection_access:
+    GrantedAccess|contains:
+      - '0x1010'
+      - '0x1410'
+      - '0x147a'
+      - '0x143a'
+      - '0x1438'
+      - '0x1418'
+      - '0x1fffff'
+      - '0x1f1fff'
+  filter_legitimate:
+    SourceImage|contains:
+      - '\MsMpEng.exe'
+      - '\WinDefend'
+      - '\csrss.exe'
+      - '\wininit.exe'
+      - '\services.exe'
+      - '\lsaiso.exe'
+      - '\svchost.exe'
+      - '\taskhost.exe'
+  condition: selection_target and selection_access and not filter_legitimate
+falsepositives:
+  - Security products accessing LSASS (AV/EDR)
+  - Legitimate administrative tools
+  - Windows Defender and system processes
+level: critical
+fields:
+  - SourceImage
+  - TargetImage
+  - GrantedAccess
+  - CallTrace
+
+---
+
+title: ProcDump Targeting LSASS
+id: b8c4f2d6-3e5a-4b9c-8d2f-4e6a8b1c3d5f
+status: stable
+description: |
+  Detects use of Sysinternals ProcDump to create a memory dump of the LSASS process,
+  a common credential dumping technique used by attackers.
+references:
+  - https://attack.mitre.org/techniques/T1003/001/
+  - https://docs.microsoft.com/en-us/sysinternals/downloads/procdump
+author: Bui Thanh Toan
+date: 2024-01-15
+tags:
+  - attack.credential_access
+  - attack.t1003.001
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_tool:
+    Image|endswith:
+      - '\procdump.exe'
+      - '\procdump64.exe'
+  selection_target:
+    CommandLine|contains:
+      - 'lsass'
+  selection_flags:
+    CommandLine|contains:
+      - '-ma'
+      - '-mm'
+      - '/ma'
+      - '/mm'
+  condition: selection_tool and (selection_target or selection_flags)
+falsepositives:
+  - Legitimate memory dumps for debugging (requires change management approval)
+level: high
+
+---
+
+title: Mimikatz Execution via Command Line
+id: c9d5e3f7-4f6b-5c1d-9e3a-5f7b9c2d4e6a
+status: stable
+description: |
+  Detects Mimikatz execution by identifying common Mimikatz command patterns
+  in process command lines. Covers sekurlsa, lsadump, kerberos modules.
+references:
+  - https://attack.mitre.org/techniques/T1003/
+  - https://github.com/gentilkiwi/mimikatz
+author: Bui Thanh Toan
+date: 2024-01-15
+tags:
+  - attack.credential_access
+  - attack.t1003
+  - attack.t1003.001
+  - attack.t1003.004
+  - attack.t1550.003
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_keywords:
+    CommandLine|contains:
+      - 'sekurlsa::'
+      - 'kerberos::'
+      - 'lsadump::'
+      - 'dpapi::'
+      - 'vault::'
+      - 'privilege::debug'
+      - 'token::elevate'
+      - 'coffee'
+      - 'mimikatz'
+  condition: selection_keywords
+falsepositives:
+  - Security testing by authorized red team
+  - Security research in isolated lab environments
+level: critical

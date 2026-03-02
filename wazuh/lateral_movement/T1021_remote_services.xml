@@ -1,0 +1,82 @@
+<!--
+  MITRE ATT&CK: T1021 - Remote Services (Lateral Movement)
+  Sub-techniques: T1021.001 (RDP), T1021.002 (SMB/WMI), T1021.004 (SSH), T1021.006 (WinRM)
+  Tactic: Lateral Movement
+  Severity: High
+  Author: Bui Thanh Toan
+-->
+
+<group name="lateral_movement,T1021">
+
+  <!-- T1021.001 - RDP Lateral Movement (Event 4624 LogonType=10) -->
+  <rule id="100300" level="10">
+    <if_sid>60106</if_sid>
+    <field name="win.eventdata.logonType">10</field>
+    <field name="win.eventdata.ipAddress" type="pcre2">^(?!127\.0\.0\.1$|::1$|-).*</field>
+    <description>T1021.001 - RDP Remote Login: User $(win.eventdata.targetUserName) logged in via RDP from $(win.eventdata.ipAddress)</description>
+    <mitre>
+      <id>T1021.001</id>
+    </mitre>
+    <group>rdp,remote_login,lateral_movement</group>
+  </rule>
+
+  <!-- T1021.001 - RDP from unusual hours (after-hours access) -->
+  <rule id="100301" level="12">
+    <if_matched_sid>100300</if_matched_sid>
+    <time>22:00 - 06:00</time>
+    <description>T1021.001 - After-Hours RDP Access: RDP login by $(win.eventdata.targetUserName) from $(win.eventdata.ipAddress) outside business hours</description>
+    <mitre>
+      <id>T1021.001</id>
+    </mitre>
+    <group>rdp,after_hours,lateral_movement,suspicious</group>
+  </rule>
+
+  <!-- T1021.002 - SMB lateral movement (PsExec pattern) -->
+  <rule id="100302" level="13">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\services\.exe$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)(psexec|paexec|rcmd|remcom|csexec)</field>
+    <description>T1021.002 - PsExec Lateral Movement: Remote execution tool detected — $(win.eventdata.image) spawned by services.exe</description>
+    <mitre>
+      <id>T1021.002</id>
+      <id>T1569.002</id>
+    </mitre>
+    <group>psexec,smb,lateral_movement,remote_execution</group>
+  </rule>
+
+  <!-- T1021.002 - Admin share access ($ADMIN, $C, $IPC) -->
+  <rule id="100303" level="11">
+    <if_sid>18104</if_sid>
+    <field name="win.eventdata.shareName" type="pcre2">(?i)(ADMIN\$|C\$|IPC\$|D\$|E\$)</field>
+    <description>T1021.002 - Admin Share Access: $(win.eventdata.subjectUserName) accessed administrative share $(win.eventdata.shareName) from $(win.eventdata.ipAddress)</description>
+    <mitre>
+      <id>T1021.002</id>
+    </mitre>
+    <group>admin_share,smb,lateral_movement</group>
+  </rule>
+
+  <!-- T1021.006 - WinRM lateral movement -->
+  <rule id="100304" level="12">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\wsmprovhost\.exe$</field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\svchost\.exe$</field>
+    <description>T1021.006 - WinRM Remote Execution: wsmprovhost.exe spawned — possible WinRM-based lateral movement by $(win.eventdata.user)</description>
+    <mitre>
+      <id>T1021.006</id>
+    </mitre>
+    <group>winrm,lateral_movement,remote_execution</group>
+  </rule>
+
+  <!-- T1021 - Multiple lateral movement targets from single host -->
+  <rule id="100305" level="14" frequency="5" timeframe="300">
+    <if_matched_sid>100300,100302,100303,100304</if_matched_sid>
+    <same_source_ip />
+    <different_dstip />
+    <description>T1021 - Lateral Movement Campaign: Single host $(srcip) attempting remote access to multiple targets — possible automated lateral movement</description>
+    <mitre>
+      <id>T1021</id>
+    </mitre>
+    <group>lateral_movement,campaign,high_priority</group>
+  </rule>
+
+</group>

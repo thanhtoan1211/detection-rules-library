@@ -1,0 +1,106 @@
+<!--
+  MITRE ATT&CK: T1486 - Data Encrypted for Impact (Ransomware)
+  Tactic: Impact
+  Severity: Critical
+  Author: Bui Thanh Toan
+  Tested: Wazuh 4.x + Sysmon 15.x + FIM
+  Description: Detects ransomware activity including mass file encryption, shadow copy deletion,
+               and known ransomware extension patterns. Early detection before full encryption.
+-->
+
+<group name="ransomware,impact,T1486">
+
+  <!-- ══════════════════════════════════════════════════
+       Mass File Modification (FIM-based early detection)
+       ══════════════════════════════════════════════════ -->
+
+  <!-- FIM: Mass file modifications in short time (early ransomware indicator) -->
+  <rule id="100400" level="12" frequency="50" timeframe="30">
+    <if_matched_sid>550</if_matched_sid>
+    <same_user />
+    <description>T1486 - Possible Ransomware: Mass file modification detected — $(count) files modified in 30 seconds by $(user). Possible early-stage encryption.</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+    <group>ransomware,mass_modification,early_detection</group>
+  </rule>
+
+  <!-- FIM: Known ransomware file extensions created -->
+  <rule id="100401" level="15">
+    <if_sid>554</if_sid>
+    <field name="file" type="pcre2">(?i)\.(locky|ryuk|conti|darkside|revil|sodinokibi|wannacry|encrypt|locked|crypto|ransom|cerber|dharma|phobos|stop|djvu|makop|lv|hive|blackcat|alphv|lockbit|cl0p|akira)$</field>
+    <description>T1486 - Ransomware Extension Detected: Known ransomware extension found — $(file). IMMEDIATE ACTION REQUIRED.</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+    <group>ransomware,file_extension,critical,immediate_response</group>
+  </rule>
+
+  <!-- FIM: Ransom note file created -->
+  <rule id="100402" level="15">
+    <if_sid>554</if_sid>
+    <field name="file" type="pcre2">(?i)(HOW_TO_DECRYPT|README_FOR_DECRYPT|RECOVER_FILES|YOUR_FILES_ARE_ENCRYPTED|RESTORE_FILES|how_to_recover|ransom_note|_readme\.txt|!readme!\.txt)$</field>
+    <description>T1486 - Ransom Note Created: Ransom note file detected — $(file). System likely already encrypted.</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+    <group>ransomware,ransom_note,critical</group>
+  </rule>
+
+  <!-- ══════════════════════════════════════════════════
+       T1490 - Shadow Copy Deletion (pre-ransomware indicator)
+       ══════════════════════════════════════════════════ -->
+
+  <!-- VSS shadow copy deletion via vssadmin -->
+  <rule id="100403" level="15">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)vssadmin.*delete.*shadows</field>
+    <description>T1490 + T1486 - Shadow Copy Deletion: VSS snapshots being deleted — ransomware pre-encryption step detected. Command: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1490</id>
+      <id>T1486</id>
+    </mitre>
+    <group>shadow_copy_deletion,ransomware_prep,critical</group>
+  </rule>
+
+  <!-- WMIC shadow copy deletion -->
+  <rule id="100404" level="15">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)wmic.*shadowcopy.*delete</field>
+    <description>T1490 + T1486 - WMIC Shadow Copy Deletion: Ransomware pre-encryption step detected. Command: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1490</id>
+      <id>T1486</id>
+    </mitre>
+    <group>shadow_copy_deletion,wmic,ransomware_prep,critical</group>
+  </rule>
+
+  <!-- PowerShell shadow copy deletion -->
+  <rule id="100405" level="15">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)Get-WmiObject.*Win32_ShadowCopy.*Delete\(\)</field>
+    <description>T1490 + T1486 - PowerShell Shadow Copy Deletion detected — $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1490</id>
+      <id>T1486</id>
+    </mitre>
+    <group>shadow_copy_deletion,powershell,ransomware_prep,critical</group>
+  </rule>
+
+  <!-- ══════════════════════════════════════════════════
+       Backup & Recovery Tampering
+       ══════════════════════════════════════════════════ -->
+
+  <!-- Backup service disabled (wbadmin/bcdedit) -->
+  <rule id="100406" level="13">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(bcdedit.*recoveryenabled.*no|bcdedit.*bootstatuspolicy.*ignoreallfailures|wbadmin.*delete.*catalog)</field>
+    <description>T1490 - Recovery Disabled: System recovery and backup catalog tampered — $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1490</id>
+      <id>T1486</id>
+    </mitre>
+    <group>recovery_disabled,ransomware_prep,boot_tampering</group>
+  </rule>
+
+</group>

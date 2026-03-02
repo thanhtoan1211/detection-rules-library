@@ -1,0 +1,75 @@
+title: Security Tool Tampering - Impair Defenses
+id: d1e6f4a8-5a7c-6d2e-1f4b-6a8c1d3e5f7b
+status: stable
+description: |
+  Detects attempts to disable or tamper with security monitoring tools including
+  Windows Defender, Sysmon, event logging, and firewall. Common pre-ransomware activity.
+references:
+  - https://attack.mitre.org/techniques/T1562/
+  - https://attack.mitre.org/techniques/T1562/001/
+author: Bui Thanh Toan
+date: 2024-02-01
+tags:
+  - attack.defense_evasion
+  - attack.t1562
+  - attack.t1562.001
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  # Windows Defender disabled via PowerShell
+  selection_defender_ps:
+    CommandLine|contains:
+      - 'Set-MpPreference -DisableRealtimeMonitoring'
+      - 'Set-MpPreference -DisableIOAVProtection'
+      - 'Set-MpPreference -DisableBehaviorMonitoring'
+      - 'Add-MpPreference -ExclusionPath'
+      - 'Set-MpPreference -MAPSReporting 0'
+
+  # Windows Defender disabled via registry
+  selection_defender_reg:
+    CommandLine|contains:
+      - 'HKLM\SOFTWARE\Policies\Microsoft\Windows Defender'
+    CommandLine|contains|all:
+      - 'DisableAntiSpyware'
+      - 'reg add'
+
+  # Sysmon service stopped/uninstalled
+  selection_sysmon:
+    CommandLine|contains:
+      - 'sysmon -u'
+      - 'sysmon64 -u'
+      - 'sc stop sysmon'
+      - 'sc delete sysmon'
+
+  # Windows Event Log service stopped
+  selection_eventlog:
+    CommandLine|contains:
+      - 'sc stop eventlog'
+      - 'net stop eventlog'
+      - 'Stop-Service -Name EventLog'
+
+  # Windows Firewall disabled
+  selection_firewall:
+    CommandLine|contains:
+      - 'netsh advfirewall set allprofiles state off'
+      - 'netsh firewall set opmode disable'
+
+  # Audit policy cleared
+  selection_audit:
+    CommandLine|contains:
+      - 'auditpol /clear'
+      - 'auditpol /set /subcategory'
+      - 'wevtutil cl Security'
+      - 'wevtutil cl System'
+      - 'wevtutil cl Application'
+
+  condition: >
+    selection_defender_ps or selection_defender_reg or
+    selection_sysmon or selection_eventlog or
+    selection_firewall or selection_audit
+
+falsepositives:
+  - Authorized system administrators performing maintenance
+  - Security team testing (requires change management ticket)
+level: high

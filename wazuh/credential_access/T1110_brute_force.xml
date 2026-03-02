@@ -1,0 +1,121 @@
+<!--
+  MITRE ATT&CK: T1110 - Brute Force
+  Tactic: Credential Access
+  Severity: High
+  Author: Bui Thanh Toan
+  Tested: Wazuh 4.x
+  Description: Detects brute force attacks against SSH, RDP, Windows Auth, and web applications.
+               Tuned to reduce false positives from legitimate repeated auth failures.
+-->
+
+<group name="brute_force,credential_access,T1110">
+
+  <!-- ══════════════════════════════════════════════════
+       T1110.001 - Password Guessing (SSH)
+       ══════════════════════════════════════════════════ -->
+
+  <!-- SSH: Multiple failed logins from same IP (5 in 2 min) -->
+  <rule id="100110" level="10" frequency="5" timeframe="120">
+    <if_matched_sid>5716</if_matched_sid>
+    <same_source_ip />
+    <description>T1110.001 - SSH Brute Force: Multiple failed authentication attempts from $(srcip)</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,brute_force,pci_dss_10.6.1,gpg13_7.1</group>
+  </rule>
+
+  <!-- SSH: High volume brute force (20 in 60 sec) - likely automated tool -->
+  <rule id="100111" level="13" frequency="20" timeframe="60">
+    <if_matched_sid>5716</if_matched_sid>
+    <same_source_ip />
+    <description>T1110.001 - SSH Brute Force (High Volume): Automated attack detected from $(srcip) - possible Hydra/Medusa/Ncrack</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,brute_force,high_volume</group>
+  </rule>
+
+  <!-- SSH: Successful login after multiple failures (credential stuffing success) -->
+  <rule id="100112" level="14">
+    <if_matched_sid>100110</if_matched_sid>
+    <if_sid>5715</if_sid>
+    <same_source_ip />
+    <description>T1110.001 - SSH Brute Force SUCCESS: Login succeeded after multiple failures from $(srcip) - possible compromised account</description>
+    <mitre>
+      <id>T1110.001</id>
+      <id>T1078</id>
+    </mitre>
+    <group>authentication_success_after_failure,credential_access,high_priority</group>
+  </rule>
+
+  <!-- ══════════════════════════════════════════════════
+       T1110.001 - Password Guessing (Windows / RDP)
+       ══════════════════════════════════════════════════ -->
+
+  <!-- Windows: Multiple failed logins (Event 4625) -->
+  <rule id="100113" level="10" frequency="8" timeframe="120">
+    <if_matched_sid>60122</if_matched_sid>
+    <same_source_ip />
+    <description>T1110.001 - Windows Brute Force: Multiple failed logon attempts (Event 4625) from $(srcip)</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,windows,brute_force</group>
+  </rule>
+
+  <!-- Windows: Account Lockout triggered (Event 4740) -->
+  <rule id="100114" level="12">
+    <if_sid>60204</if_sid>
+    <description>T1110.001 - Account Lockout Triggered: Account $(dstuser) locked — possible brute force from $(srcip)</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+    <group>account_lockout,brute_force,windows</group>
+  </rule>
+
+  <!-- RDP: Multiple failed logins targeting different users (credential stuffing) -->
+  <rule id="100115" level="12" frequency="10" timeframe="180">
+    <if_matched_sid>60122</if_matched_sid>
+    <same_source_ip />
+    <different_dstuser />
+    <description>T1110.004 - Credential Stuffing via RDP: Multiple user accounts targeted from $(srcip)</description>
+    <mitre>
+      <id>T1110.004</id>
+    </mitre>
+    <group>credential_stuffing,rdp,brute_force</group>
+  </rule>
+
+  <!-- ══════════════════════════════════════════════════
+       T1110.003 - Password Spraying
+       ══════════════════════════════════════════════════ -->
+
+  <!-- Password Spray: Single password, many accounts (low-and-slow) -->
+  <rule id="100116" level="13" frequency="15" timeframe="300">
+    <if_matched_sid>60122</if_matched_sid>
+    <same_source_ip />
+    <different_dstuser />
+    <description>T1110.003 - Password Spray Attack: Single source $(srcip) attempting multiple accounts — low-and-slow spray detected</description>
+    <mitre>
+      <id>T1110.003</id>
+    </mitre>
+    <group>password_spray,credential_access,lateral_movement_prep</group>
+  </rule>
+
+  <!-- ══════════════════════════════════════════════════
+       T1110 - Web Application Brute Force
+       ══════════════════════════════════════════════════ -->
+
+  <!-- Web: Multiple 401/403 responses from same IP -->
+  <rule id="100117" level="10" frequency="15" timeframe="60">
+    <if_matched_sid>31101</if_matched_sid>
+    <same_source_ip />
+    <match>^401|^403</match>
+    <description>T1110 - Web Application Brute Force: Multiple authentication failures from $(srcip) against web application</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>web_brute_force,authentication_failures,web</group>
+  </rule>
+
+</group>
